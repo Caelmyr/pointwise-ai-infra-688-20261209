@@ -9,12 +9,16 @@ from .model import Calibration, dense_values
 
 @dataclass(frozen=True)
 class Segment:
+    """A PAVA block over a contiguous slice of sorted observed codes."""
+
     begin: int
     end: int
     weight: int
     total: int
 
     def follows(self, previous):
+        # Block means are total / weight; compare by cross multiplication so
+        # the isotonic test stays in exact integer arithmetic.
         return previous.total * self.weight <= self.total * previous.weight
 
     def join(self, later):
@@ -22,6 +26,14 @@ class Segment:
 
 
 def ordered_fit(by_code):
+    """Weighted isotonic regression of code-aggregated exposure moments.
+
+    Returns one knot for every observed code in ascending code order.  Codes
+    merged into one PAVA block all carry the block's weighted mean, which is
+    the value minimizing the weighted squared residual under the
+    nondecreasing-brightness constraint.  Pooling the moments first makes the
+    result independent of request boundaries, portion capacity and row order.
+    """
     codes = sorted(by_code)
     segments = []
     for index, code in enumerate(codes):
@@ -38,12 +50,16 @@ def ordered_fit(by_code):
 
 
 def fitted_loss(knots, original):
-    # Sum the physical observations by equal fitted value to limit fraction additions.
-    # Each record's own square moment remains part of the residual.
+    # Sum the physical observations by equal fitted value to limit fraction
+    # additions.  Each record's own square moment remains part of the
+    # residual, so repeated and unequal-weight observations count exactly.
     residuals = {}
     for code, value in knots:
         moment = original[code]
-        residuals[value] = residuals[value].merge(moment) if value in residuals else moment
+        if value in residuals:
+            residuals[value] = residuals[value].merge(moment)
+        else:
+            residuals[value] = moment
     total = Fraction()
     for value, moments in residuals.items():
         total += moments.squares - 2 * value * moments.total + value * value * moments.weight
@@ -51,19 +67,14 @@ def fitted_loss(knots, original):
 
 
 def collect_knots(portions, original):
-    """Consolidate the fitted exposure portions supplied by the acquisition desk."""
-    accumulated = {}
-    for portion in portions:
-        for code, value in ordered_fit(portion.by_code):
-            weight = portion.by_code[code].weight
-            accumulated[code] = accumulated.get(code, Fraction()) + value * weight
-    result = []
-    for code in sorted(original):
-        average = accumulated[code] / original[code].weight
-        if result:
-            average = max(average, result[-1][1])
-        result.append((code, average))
-    return tuple(result)
+    """Consolidate exposure portions into the pooled monotone knots.
+
+    Acquisition portions are transport segmentation only: the fit is the
+    weighted isotonic regression of the code-consolidated ``original``
+    moments, so the result does not depend on how rows were batched.
+    ``portions`` is accepted for call-site compatibility.
+    """
+    return ordered_fit(original)
 
 
 def fit(run):

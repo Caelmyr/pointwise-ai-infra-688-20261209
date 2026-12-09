@@ -1,29 +1,46 @@
 """Physical shutter availability and execution of a tuning ticket."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 
 from aperture.exposures import ProtocolError, flag, integer, object_with, MAX_CODE
 from .tickets import UsedTicket
 
 
 def select_position(values, enabled, current, ticket):
-    low = max(0, current - ticket.travel)
-    high = min(len(values) - 1, current + ticket.travel)
-    possible = (
-        code for code in range(low, high + 1)
-        if ticket.lower <= values[code] <= ticket.upper
-    )
-    chosen = min(
-        possible,
-        key=lambda code: (abs(code - current), abs(values[code] - ticket.target), code),
-        default=None,
-    )
-    if chosen is None:
+    """Pick the destination of a tuning ticket, or ``None`` when infeasible.
+
+    A code is legal only when it is inside the ticket's closed brightness
+    interval, within ``travel`` of the actual current code, and currently
+    enabled (a reserved code can never be a destination).  The calibration
+    scale is nondecreasing, so the brightness interval maps to a contiguous
+    code span via exact binary searches; intersecting it with the travel span
+    and the sorted enabled registry leaves the legal set.
+
+    The winner uses the deterministic lexicographic preference
+    ``(travel, target error, code)``.  Minimizing travel first and error
+    second yields a Pareto-optimal setting: no other legal code is no worse
+    on both travel and error with a strict improvement in either.
+    """
+    last = len(values) - 1
+    value_low = bisect_left(values, ticket.lower)
+    value_high = bisect_right(values, ticket.upper) - 1
+    travel_low = max(0, current - ticket.travel)
+    travel_high = min(last, current + ticket.travel)
+    low = max(value_low, travel_low)
+    high = min(value_high, travel_high)
+    if low > high:
         return None
-    index = bisect_left(enabled, chosen)
-    if index == len(enabled) or enabled[index] != chosen:
-        return None
-    return chosen
+    start = bisect_left(enabled, low)
+    stop = bisect_right(enabled, high)
+    best = None
+    best_key = None
+    for index in range(start, stop):
+        code = enabled[index]
+        key = (abs(code - current), abs(values[code] - ticket.target), code)
+        if best_key is None or key < best_key:
+            best_key = key
+            best = code
+    return best
 
 
 class Shutter:
