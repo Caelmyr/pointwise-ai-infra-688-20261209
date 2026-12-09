@@ -1,0 +1,7 @@
+services:
+  aperture:
+    build: .
+    stdin_open: true
+    network_mode: none
+    cpus: 1
+    mem_limit: 96m

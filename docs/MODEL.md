@@ -1,0 +1,7 @@
+# Calibration and ticket measurements
+
+A reference slide is observed at a particular shutter code. Every observation belongs to one exposure round. Repeated observations, even at the same code, represent independent measurements. The weight is how strongly each measurement contributes to calibration. Portion capacity is acquisition transport metadata. It can change the counters without changing the fitted physical response.
+
+`knots` lists the fitted value at each observed code, in ascending code order. A valid calibration minimizes the weighted squared difference from the original observations, subject to the requirement that brightness is nondecreasing as the shutter opens. `loss` is that total weighted squared difference over the original exposures. Values at unobserved codes between knots are linearly interpolated. Codes outside the observed span take the nearest measured code's fitted value.
+
+For a tune ticket, a finished setting must be available at the time of tuning. Its brightness must be within the ticket's closed interval, and its absolute travel from the actual current code may be at most `travel`. Error is the absolute distance from the requested target brightness. There may be several ways to use less travel or get closer to the target. An applied setting must have no other feasible code with no worse travel and error and with a strict improvement in at least one of these measurements. `held` means no setting meets the interval, availability, and travel requirements.

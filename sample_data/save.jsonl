@@ -1,0 +1,7 @@
+{"op":"bench","bench":"white-lamp","last":4,"home":1}
+{"op":"start","round":"exposure","portion":16}
+{"op":"observe","rows":[[0,0,1],[1,4,1],[2,2,1],[3,2,1],[4,6,1]]}
+{"op":"fit"}
+{"op":"tune","ticket":"old","lower":6,"upper":6,"target":6,"travel":3}
+{"op":"reserve","code":2,"closed":true}
+{"op":"save"}
